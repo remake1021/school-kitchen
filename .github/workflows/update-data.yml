@@ -1,0 +1,71 @@
+name: 주방기구 기초자료 자동 최신화
+
+# 2주에 한 번, 피클·사용자 개입 없이 최신 조달 계약을 증분 수집해 index.html 을 다시 암호화한다.
+#   schedule: UTC 20:00 1일·15일 = KST 05:00 2일·16일 (약 2주 간격)
+#   workflow_dispatch: GitHub → Actions → 이 워크플로 → Run workflow 로 언제든 수동 실행
+on:
+  schedule:
+    - cron: '0 20 1,15 * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write     # index.html 커밋·푸시
+  pages: write        # (선택) Pages 재빌드 요청
+
+concurrency:
+  group: update-kitchen-data
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: 저장소 받기
+        uses: actions/checkout@v4
+
+      - name: 파이썬 준비
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 의존성 설치
+        run: python3 -m pip install --quiet --disable-pip-version-check cryptography
+
+      - name: 증분 수집 · 병합 · 재암호화
+        env:
+          SITE_PASSWORD: ${{ secrets.SITE_PASSWORD }}
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+        run: python3 scripts/update_data.py --report update_report.json
+
+      - name: 바뀐 내용 확인
+        id: diff
+        run: |
+          if git diff --quiet -- index.html; then
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+            echo "새 계약이 없어 index.html 을 그대로 둡니다."
+          else
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+            echo "index.html 이 갱신되었습니다."
+          fi
+
+      - name: 커밋 · 푸시
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add index.html; [ ! -d .backup ] || git add -A -- .backup
+          git commit -m "chore: 주방기구 기초자료 자동 최신화 ($(TZ=Asia/Seoul date '+%Y-%m-%d'))"
+          git push
+
+      - name: Pages 재빌드 요청 (선택)
+        if: steps.diff.outputs.changed == 'true'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api --method POST "repos/${{ github.repository }}/pages/builds" --silent || true
+
+      - name: 배포 반영 확인
+        if: steps.diff.outputs.changed == 'true'
+        continue-on-error: true
+        run: python3 scripts/check_live.py --wait 420
