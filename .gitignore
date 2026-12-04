@@ -1,0 +1,10 @@
+_local_test/
+__pycache__/
+update_report.json
+*.tmp
+
+# 서명 키스토어·비밀번호는 절대 커밋하지 않는다(공개 저장소)
+*.p12
+*.jks
+*.keystore
+keys/
