@@ -2518,7 +2518,7 @@ function visitBoxHtml(s){
   const rec = visitOf(s);
   return '<div class="hbtn hvisit' + (rec ? ' done' : '') + '">' +
     '<span class="ic">🗓️</span>' +
-    '<span class="hbcol"><span class="hb1">방문</span><span class="hb2">남은 개월</span></span>' +
+    '<span class="hbcol"><span class="hb1">방문유예</span><span class="hb2">(개월)</span></span>' +
     '<input type="number" class="vmon" data-i="' + s.i + '" inputmode="numeric" min="1" max="999" step="1" value="' +
     (rec ? visitLeft(rec) : '') + '" aria-label="' + esc(s.n) + ' 남은 방문 개월 수" title="남은 방문 개월 수 (비우면 기록 없음)">' +
     '</div>';
