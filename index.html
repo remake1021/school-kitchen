@@ -891,6 +891,39 @@ const ADMIN = (function(){
   return /SchoolKitchenAdmin/i.test(navigator.userAgent || '');
 })();
 
+/* ---------- 사용 횟수(익명) ----------
+   접속·현재위치·검색이 일어난 횟수만 날짜별로 보낸다.
+   위치 좌표·검색어·학교 이름은 보내지 않는다.
+   관리자 기기로 등록된 브라우저에서 열면 그 표시(로컬 저장값)만 함께 보낸다. */
+var CNT = (function(){
+  var U = 'https://script.google.com/macros/s/AKfycbxAU6-Q-dlvb32I-2uYw9m8qb-3GCP-DIrNcQZ-IpB09oA0H5-7KoDBfRvRG6hMRQ/exec';
+  var T = '';
+  try{ T = localStorage.getItem('sk_dev_v1') || ''; }catch(e){}
+  var A = ADMIN ? 1 : 0;
+  function send(m, nm){
+    if(!U) return;
+    try{
+      var img = new Image();
+      img.src = U + '?op=hit&m=' + m + (nm ? '&s=' + encodeURIComponent(nm) : '') + (T ? '&t=' + encodeURIComponent(T) : '') + (A ? '&a=1' : '') + '&z=' + Date.now();
+    }catch(e){}
+  }
+  return { send: send };
+})();
+var CNT_Q = '', CNT_T = null;
+function cntSearch(q, now){
+  q = String(q || '').trim();
+  if(CNT_T){ clearTimeout(CNT_T); CNT_T = null; }
+  if(!q){ CNT_Q = ''; return; }
+  if(q === CNT_Q) return;
+  if(now){ CNT_Q = q; CNT.send('search'); return; }
+  CNT_T = setTimeout(function(){
+    CNT_T = null;
+    if(q === CNT_Q) return;
+    CNT_Q = q;
+    CNT.send('search');
+  }, 1400);
+}
+
 function tsOf(d){ const y = Math.floor(d/10000), m = Math.floor(d/100)%100, dd = d%100; return Date.UTC(y, m-1, dd); }
 function yearOf(d){ return Math.floor(d/10000); }
 const AGE_CACHE = new Map();
@@ -2892,13 +2925,14 @@ $('qA').addEventListener('input', function(e){
   st.qA = e.target.value; st.sel = null;
   autoSortOnType(st.qA);
   clearTimeout(qTimer);
-  qTimer = setTimeout(function(){ renderSug(); renderA(); }, 60);
+  qTimer = setTimeout(function(){ cntSearch(st.qA); renderSug(); renderA(); }, 60);
 });
 $('qA').addEventListener('keydown', function(e){
   if(e.isComposing || e.keyCode === 229) return;      /* 한글 조합 중 엔터는 조합 확정일 뿐 */
   if(e.key !== 'Enter' && e.keyCode !== 13) return;
   e.preventDefault();
   st.qA = e.target.value;
+  cntSearch(st.qA, true);
   clearTimeout(qTimer);
   if($('sugA')) $('sugA').hidden = true;               /* 자동완성은 닫고 결과를 본다 */
   renderA();
@@ -3041,6 +3075,7 @@ function onPop(e){
 function selectSchool(i, noPush){
   const s = SCHOOLS[i];
   if(!s) return;
+  CNT.send('school', shortDist(s.dist) + ' ' + s.n);
   st.sel = s; st.openDw = null; st.openCat = null; st.openAllDw = false;
   $('qA').value = s.n; st.qA = s.n;
   $('sugA').hidden = true;
@@ -3215,6 +3250,7 @@ $('sortSel').addEventListener('change', function(e){
 });
 /* 현재 위치 버튼 — 누를 때마다 maximumAge:0 으로 캐시 없는 좌표를 받아 거리·방위·목록을 다시 그린다 */
 $('geoBtn').addEventListener('click', function(){
+  CNT.send('gps');
   if(st.sort !== 'near'){
     st.sort = 'near';
     $('sortSel').value = 'near';
@@ -3262,6 +3298,7 @@ window.__pkBack = function(){
 renderA();
 renderB();
 document.body.dataset.ready = '1';
+CNT.send('open');
 
 }
 </script>
