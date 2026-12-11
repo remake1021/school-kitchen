@@ -4,6 +4,19 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
+<!-- 보안보강2 (2026-12-11) — 이 파일에 더한 보호 (화면·문구는 그대로)
+     · CSP: 이 화면이 바깥과 주고받을 수 있는 곳을 필요한 두 곳으로 좁힌다
+       (나이스 공개 API, 사용 횟수 기록). 그 밖의 이미지·통신·프레임·폼 전송은 브라우저가 막는다.
+       (script-src 는 일부러 넣지 않았다 — 이 화면은 스크립트가 전부 인라인이라 좁힐 것이 없고,
+        넣으면 암호 해제 단추를 누를 때 화면이 멈추는 브라우저 동작이 있어 그대로 두었다.)
+     · esc() 는 다섯 글자(& < > " ')를 모두 바꾸고, tel: 링크 값은 숫자만 남긴다.
+     · 백업 JSON 과 localStorage 는 '남이 만들 수 있는 값'으로 보고 크기·열쇠 이름·항목 수·시각을 검사한다.
+     · 허용 목록 밖으로 나가는 요청은 fetch/XHR/sendBeacon/WebSocket 단계에서 한 겹 더 막는다.
+     · GitHub Pages 는 응답 헤더를 바꿀 수 없어 CSP 를 meta 로 넣었다(헤더로 넣을 수 있으면 헤더가 더 셈).
+       frame-ancestors 는 meta 로는 효력이 없고 콘솔 오류만 남기므로, 대신 아래 가드에서 최상위 창이
+       아닐 때 스스로 벗어나게 해 두었다. -->
+<meta http-equiv="Content-Security-Policy" content="img-src data: blob: https://script.google.com https://script.googleusercontent.com; connect-src 'self' https://open.neis.go.kr https://script.google.com https://script.googleusercontent.com; base-uri 'none'; form-action 'none'; object-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; media-src 'none'; font-src 'none'; manifest-src 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#123a6b">
 <title>주방기구 내용연수 조회 (서울·경기·부산)</title>
@@ -604,6 +617,76 @@ body.locked{overflow:hidden}
   window.addEventListener('keydown', _onKeyDown, true);
   document.addEventListener('keydown', _onKeyDown, true);
 })();
+
+/* ============================================================
+   보안보강2 — 바깥으로 나가는 길을 못 박는다
+   CSP(meta)가 지워지거나 무시되는 환경(오래된 WebView 등)에서도
+   허용 목록 밖 주소로 요청이 나가지 않게 한 겹 더 막는다.
+   허용: 나이스 공개 API(급식·학사일정), 사용 횟수 기록(script.google.com).
+   ============================================================ */
+(function () {
+  'use strict';
+  var ALLOW = ['https://open.neis.go.kr/', 'https://script.google.com/', 'https://script.googleusercontent.com/'];
+  function ok(u) {
+    try {
+      u = String((u && u.url) ? u.url : (u || ''));
+      if (/^(data|blob):/i.test(u)) return true;
+      for (var i = 0; i < ALLOW.length; i++) { if (u.indexOf(ALLOW[i]) === 0) return true; }
+    } catch (e) {}
+    return false;
+  }
+  function deny(u) {
+    try { if (window.console) console.warn('[보안] 허용되지 않은 외부 주소로 나가는 요청을 막았습니다:', String(u)); } catch (e) {}
+  }
+  try {
+    var _fetch = window.fetch;
+    if (typeof _fetch === 'function') {
+      window.fetch = function (input) {
+        var u = (typeof input === 'string') ? input : (input && input.url);
+        if (!ok(u)) { deny(u); return Promise.reject(new Error('blocked by security guard')); }
+        return _fetch.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+  try {
+    var _xopen = XMLHttpRequest.prototype.open;
+    XMLHttpRequest.prototype.open = function (m, u) {
+      if (!ok(u)) { deny(u); throw new Error('blocked by security guard'); }
+      return _xopen.apply(this, arguments);
+    };
+  } catch (e) {}
+  try {
+    if (typeof navigator.sendBeacon === 'function') {
+      var _beacon = navigator.sendBeacon;
+      navigator.sendBeacon = function (u, d) {
+        if (!ok(u)) { deny(u); return false; }
+        return _beacon.call(navigator, u, d);
+      };
+    }
+  } catch (e) {}
+  try {
+    var _WS = window.WebSocket;
+    if (typeof _WS === 'function') {
+      var WS2 = function (u, p) {
+        if (!ok(u)) { deny(u); throw new Error('blocked by security guard'); }
+        return p ? new _WS(u, p) : new _WS(u);
+      };
+      WS2.prototype = _WS.prototype;
+      window.WebSocket = WS2;
+    }
+  } catch (e) {}
+  try {
+    var _open = window.open;
+    window.open = function (u) {
+      if (u && !ok(u) && !/^(https?:|tel:|intent:)/i.test(String(u))) { deny(u); return null; }
+      return _open.apply(this, arguments);
+    };
+  } catch (e) {}
+  /* frame-ancestors 'none' 대신 — 다른 화면 안에 넣어 열었으면 스스로 벗어난다 */
+  try {
+    if (window.top && window.top !== window.self) window.top.location = window.self.location.href;
+  } catch (e) {}
+})();
 </script>
 </head>
 <body class="locked" data-copyright="Copyright © 2026 Jinwoo Kim (starztp1@naver.com). All rights reserved.">
@@ -970,7 +1053,25 @@ function hitName(s, q){
   for(let k = 0; k < a.length; k++){ if(hit(a[k], q)) return true; }
   return false;
 }
-function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+/* 보안보강2 — 다섯 글자(& < > " ')를 모두 바꾼다. 지금은 큰따옴표 속성만 쓰지만,
+   따옴표까지 바꿔 두면 나중에 작은따옴표 속성을 하나 더해도 값이 빠져나오지 못한다. */
+const ESC_MAP = { '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' };
+function esc(s){ return String(s == null ? '' : s).replace(/[&<>"']/g, function(c){ return ESC_MAP[c]; }); }
+/* tel: 링크에 넣을 전화번호 — 숫자·+·- 만 남긴다(자료가 바뀌어도 속성으로 빠져나올 수 없게) */
+function telHref(t){ return String(t == null ? '' : t).replace(/[^0-9+\-]/g, ''); }
+
+/* ---------- 보안보강2 — 저장값·백업 파일 공통 검사 ----------
+   백업 JSON 과 localStorage 는 '이 화면 밖에서 만들어진 값'일 수 있다.
+   열쇠 이름(__proto__ 등)·길이·항목 수·시각 범위를 여기 한 곳에서 검사한다. */
+const SEC_KEY_MAX = 120;                 /* 열쇠(학교명|시·군·구) 최대 길이 */
+const SEC_MAX_ROWS = 20000;              /* 방문 기록·메모 항목 수 상한 */
+const SEC_MAX_CITIES = 100;              /* 담당지역 상한 */
+const SEC_T_MIN = 946684800000;          /* 2000-01-01 — 이보다 이른 시각은 받지 않는다 */
+function secNowMax(){ return Date.now() + 86400000; }   /* 내일까지 — 그 뒤 시각은 받지 않는다 */
+function secBadKey(k){
+  return typeof k !== 'string' || !k || k.length > SEC_KEY_MAX ||
+         k === '__proto__' || k === 'constructor' || k === 'prototype';
+}
 function nf(n){ return Number(n).toLocaleString('ko-KR'); }
 function won(n){ return n ? nf(n) + '원' : '—'; }
 function qtyTxt(q, u){ return q ? (nf(q) + (u || '')) : '—'; }
@@ -1126,20 +1227,27 @@ function visitKey(s){ return s.n + '|' + s.city; }
 function loadVisit(){
   try{
     const v = JSON.parse(localStorage.getItem(VISIT_KEY) || 'null');
-    if(!v || typeof v !== 'object') return {};
-    const out = {};
+    if(!v || typeof v !== 'object' || Array.isArray(v)) return Object.create(null);
+    /* 보안보강2 — 열쇠 이름·길이·시각·항목 수를 검사하고, 그릇은 원형 없는 빈 객체로 만든다 */
+    const out = Object.create(null);
+    let n = 0;
     for(const k in v){
+      if(n >= SEC_MAX_ROWS) break;
+      if(!Object.prototype.hasOwnProperty.call(v, k) || secBadKey(k)) continue;
       const r = v[k];
-      if(r && isFinite(r.t) && isFinite(r.m) && r.m > 0){
-        out[k] = { t:Math.round(+r.t), m:Math.min(999, Math.round(+r.m)) };
+      if(r && typeof r === 'object' && isFinite(r.t) && isFinite(r.m) && r.m > 0){
+        const t = Math.round(+r.t);
+        if(t < SEC_T_MIN || t > secNowMax()) continue;
+        out[k] = { t:t, m:Math.min(999, Math.round(+r.m)) }; n++;
       }
     }
     return out;
-  }catch(e){ return {}; }
+  }catch(e){ return Object.create(null); }
 }
 let VISIT = loadVisit();
 function saveVisit(){
-  try{ localStorage.setItem(VISIT_KEY, JSON.stringify(VISIT)); }catch(e){}
+  try{ localStorage.setItem(VISIT_KEY, JSON.stringify(VISIT)); }
+  catch(e){ try{ console.warn('방문 기록을 저장하지 못했습니다(저장 공간 부족).'); }catch(e2){} }   /* 보안보강2 */
 }
 
 /* ---------- 관리자 전용 숨은 기록 (호감도·메모) ----------
@@ -1197,22 +1305,39 @@ function hidHistNorm(arr){
 function loadHid(){
   try{
     const v = JSON.parse(localStorage.getItem(HID_KEY) || 'null');
-    if(!v || typeof v !== 'object' || Array.isArray(v)) return {};
-    const out = {};
+    if(!v || typeof v !== 'object' || Array.isArray(v)) return Object.create(null);
+    /* 보안보강2 — 백업 파일과 같은 검사(열쇠 이름·길이·항목 수)를 여기에도 겹쳐 둔다 */
+    const out = Object.create(null);
+    let n = 0;
     for(const k in v){
+      if(n >= SEC_MAX_ROWS) break;
+      if(!Object.prototype.hasOwnProperty.call(v, k) || secBadKey(k)) continue;
       const r = v[k];
       if(!r || typeof r !== 'object') continue;
       const f = (typeof r.favor === 'string' && FAVORS.indexOf(r.favor) >= 0) ? r.favor : '';
       const m = (typeof r.memo === 'string') ? r.memo.slice(0, 4000) : '';
       const hist = hidHistNorm(r.history);
-      const up = (typeof r.updatedAt === 'string') ? r.updatedAt : '';
-      if(f || m || hist.length) out[k] = { favor:f, memo:m, updatedAt:up, history:hist };
+      const up = (typeof r.updatedAt === 'string') ? r.updatedAt.slice(0, 40) : '';
+      if(f || m || hist.length){ out[k] = { favor:f, memo:m, updatedAt:up, history:hist }; n++; }
     }
     return out;
-  }catch(e){ return {}; }
+  }catch(e){ return Object.create(null); }
 }
 let HID = loadHid();
-function saveHid(){ try{ localStorage.setItem(HID_KEY, JSON.stringify(HID)); }catch(e){} }
+/* 보안보강2 — 저장 공간이 모자라면(QuotaExceeded) 오래된 이력 줄부터 덜어 내고 한 번 더 시도한다.
+   마지막 값(favor·memo)은 그대로 두고 history 만 줄인다. 그래도 안 되면 조용히 넘어간다. */
+function hidTrimOldest(keep){
+  for(const k in HID){
+    const r = HID[k];
+    if(r && Array.isArray(r.history) && r.history.length > keep) r.history = r.history.slice(-keep);
+  }
+}
+function saveHid(){
+  try{ localStorage.setItem(HID_KEY, JSON.stringify(HID)); return; }catch(e){}
+  try{ hidTrimOldest(20); localStorage.setItem(HID_KEY, JSON.stringify(HID)); return; }catch(e){}
+  try{ hidTrimOldest(5); localStorage.setItem(HID_KEY, JSON.stringify(HID)); }
+  catch(e){ try{ console.warn('메모를 저장하지 못했습니다(저장 공간 부족).'); }catch(e2){} }
+}
 function hidOf(s){ const r = s ? HID[visitKey(s)] : null; return (r && typeof r === 'object') ? r : null; }
 function favColor(f){ return FAVOR_COLOR[f] || ''; }
 /* 달력 개월 더하기 — 1월 31일 + 1개월처럼 그 날이 없는 달은 그 달 마지막 날로 맞춘다 */
@@ -1562,6 +1687,7 @@ function dmToggle(e){
    · 예전 앱(연결 없음): 파일 저장·선택이 막히므로 안내만 띄운다 */
 const BAK_APP = 'school-kitchen';
 const BAK_VER = 2;            /* 2: 숨은 호감도·메모(hidden) 포함 — hidden 안의 history(누적 이력)는 같은 ver 2 안에서 더해졌다 */
+const BAK_MAX_TEXT = 4 * 1024 * 1024;   /* 보안보강2 — 백업 JSON 문자열 4MB 상한 */
 let bakPending = null;          /* 형식이 맞아 읽어 둔 백업 — '불러오기'를 누를 때 적용한다 */
 
 function bakBridge(){ return !!(window.SKApp && typeof window.SKApp.saveFile === 'function'); }
@@ -1654,6 +1780,14 @@ function bakRead(file){
 }
 /* 형식 검사 — 이 화면의 백업이 맞는지, 값이 쓸 수 있는지 확인하고 정리된 값만 돌려준다 */
 function bakParseText(text){
+  /* 보안보강2 — 백업 파일은 '남이 만들어 준 파일'일 수 있으므로 읽는 쪽에서 다 검사한다.
+     ① 4MB 넘으면 거절 ② BOM 제거 ③ 앱 이름·판(ver) 확인
+     ④ 담당지역: 문자열·40자 이하·중복 제거·100곳 상한, 실제 지역 목록에 있는 것만
+     ⑤ 방문 기록·메모: 열쇠(__proto__/constructor/prototype·120자 초과) 거절, 항목 수 상한,
+        시각은 2000-01-01 ~ 내일 사이만, 개월 수는 1~999
+     ⑥ 담는 그릇은 Object.create(null) — 원형 오염(prototype pollution) 차단 */
+  if(typeof text !== 'string' || text.length > BAK_MAX_TEXT) return null;
+  text = text.replace(/^\uFEFF/, '');
   let o = null;
   try{ o = JSON.parse(text); }catch(e){ return null; }
   if(!o || typeof o !== 'object' || Array.isArray(o)) return null;
@@ -1661,34 +1795,45 @@ function bakParseText(text){
   const ver = Math.round(+o.ver || 0);
   if(!(ver >= 1 && ver <= BAK_VER)) return null;
 
-  const setC = {};
-  (Array.isArray(o.damang) ? o.damang : []).forEach(function(c){ if(typeof c === 'string') setC[c] = 1; });
+  const setC = Object.create(null);
+  let cn = 0;
+  (Array.isArray(o.damang) ? o.damang : []).forEach(function(c){
+    if(cn >= SEC_MAX_CITIES) return;
+    if(typeof c === 'string' && c.length <= 40 && !secBadKey(c) && !setC[c]){ setC[c] = 1; cn++; }
+  });
   const cities = CITIES.filter(function(c){ return setC[c]; });
 
   const src = (o.visit && typeof o.visit === 'object' && !Array.isArray(o.visit)) ? o.visit : {};
-  const visit = {};
+  const visit = Object.create(null);
+  let vn = 0;
   for(const k in src){
+    if(vn >= SEC_MAX_ROWS) break;
+    if(!Object.prototype.hasOwnProperty.call(src, k) || secBadKey(k)) continue;
     const r = src[k];
     if(!r || typeof r !== 'object') continue;
     const t = Math.round(+r.t), m = Math.round(+r.m);
     if(!isFinite(t) || !isFinite(m) || !(m > 0) || !(t > 0)) continue;
-    visit[k] = { t:t, m:Math.min(999, m) };
+    if(t < SEC_T_MIN || t > secNowMax()) continue;
+    visit[k] = { t:t, m:Math.min(999, m) }; vn++;
   }
   /* 관리자 백업의 숨은 기록 — 없거나 형식이 다르면 조용히 빈 값으로 둔다.
      history 가 없는 예전(ver 2 초기) 백업 파일도 오류 없이 읽고, 그때는 이력만 빈 채로 되살린다. */
-  const hid = {};
+  const hid = Object.create(null);
   const hs = (o.hidden && typeof o.hidden === 'object' && !Array.isArray(o.hidden)) ? o.hidden : {};
+  let hn = 0;
   for(const k in hs){
+    if(hn >= SEC_MAX_ROWS) break;
+    if(!Object.prototype.hasOwnProperty.call(hs, k) || secBadKey(k)) continue;
     const r = hs[k];
     if(!r || typeof r !== 'object') continue;
     const f = (typeof r.favor === 'string' && FAVORS.indexOf(r.favor) >= 0) ? r.favor : '';
     const m = (typeof r.memo === 'string') ? r.memo.slice(0, 4000) : '';
     const hist = hidHistNorm(r.history);
-    const up = (typeof r.updatedAt === 'string') ? r.updatedAt : '';
-    if(f || m || hist.length) hid[k] = { favor:f, memo:m, updatedAt:up, history:hist };
+    const up = (typeof r.updatedAt === 'string') ? r.updatedAt.slice(0, 40) : '';
+    if(f || m || hist.length){ hid[k] = { favor:f, memo:m, updatedAt:up, history:hist }; hn++; }
   }
   return { ver:ver, savedAt:o.savedAt || '', cities:cities, visit:visit, ui:(o.ui && typeof o.ui === 'object') ? o.ui : null,
-           hidden:hid, rows:Object.keys(visit).length, memos:Object.keys(hid).length };
+           hidden:hid, rows:vn, memos:hn };
 }
 /* 지금 기기에 기록이 있으면 먼저 물어보고, 비어 있으면 바로 적용한다 */
 function bakOffer(o){
@@ -1800,7 +1945,7 @@ const ADM_HTML =
     '<div class="admfav" id="admFav">' + FAVORS.map(function(f){
       return '<button type="button" data-f="' + f + '" aria-pressed="false">' + f + '</button>';
     }).join('') + '</div>' +
-    '<textarea id="admMemo" rows="5" maxlength="4000" aria-label="메모" placeholder="메모"></textarea>' +
+    '<textarea id="admMemo" rows="5" maxlength="4000" aria-label="메모" placeholder="메모" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>' +
     '<div class="admfoot"><button type="button" class="admno" id="admClose">닫기</button>' +
       '<button type="button" class="admyes" id="admSave">저장</button></div>' +
   '</div>';
@@ -2048,6 +2193,7 @@ function admInit(){
    관리자 모드가 아니면 이 함수 자체를 만들지 않는다. */
 if(ADMIN) window.__pkAdminRestore = function(jsonText){
   if(typeof jsonText !== 'string' || !jsonText){ return 'ERR|파일 내용이 비어 있습니다.'; }
+  if(jsonText.length > BAK_MAX_TEXT){ return 'ERR|이 화면에서 저장한 백업 파일이 아닙니다.'; }   /* 보안보강2 */
   jsonText = jsonText.replace(/^\uFEFF/, '');      /* 메모장 등에서 붙은 BOM 은 떼고 읽는다 */
   let o = null;
   try{ o = bakParseText(jsonText); }catch(e){ o = null; }
@@ -2538,9 +2684,10 @@ function renderHead(s){
   if(m[1]) parts.push('개교일 ' + fmtYmd8(m[1]));
   meta.textContent = parts.length ? '(' + parts.join(' · ') + ')' : '';
   let h = '';
-  if(m[2]) h += '<a class="hbtn" href="tel:' + m[2] + '"><span class="ic">📞</span><span class="hbcol"><span class="hb1">행정실</span><span class="hb2">' + esc(fmtTel(m[2])) + '</span></span></a>';
-  if(m[3]) h += '<a class="hbtn" href="tel:' + m[3] + '"><span class="ic">📞</span><span class="hbcol"><span class="hb1">교무실</span><span class="hb2">' + esc(fmtTel(m[3])) + '</span></span></a>';
-  if(m[4]) h += '<a class="hbtn" href="https://www.schoolinfo.go.kr/ei/ss/Pneiss_b01_s0.do?SHL_IDF_CD=' + encodeURIComponent(m[4]) + '" target="_blank" rel="noopener"><span class="ic">🏫</span><span class="hbcol"><span class="hb1">학교알리미</span><span class="hb2">공시 정보</span></span></a>';
+  /* 보안보강2 — tel: 값은 telHref()로 숫자만 남기고, 바깥 링크에는 noreferrer 를 붙인다 */
+  if(m[2]) h += '<a class="hbtn" href="tel:' + telHref(m[2]) + '"><span class="ic">📞</span><span class="hbcol"><span class="hb1">행정실</span><span class="hb2">' + esc(fmtTel(m[2])) + '</span></span></a>';
+  if(m[3]) h += '<a class="hbtn" href="tel:' + telHref(m[3]) + '"><span class="ic">📞</span><span class="hbcol"><span class="hb1">교무실</span><span class="hb2">' + esc(fmtTel(m[3])) + '</span></span></a>';
+  if(m[4]) h += '<a class="hbtn" href="https://www.schoolinfo.go.kr/ei/ss/Pneiss_b01_s0.do?SHL_IDF_CD=' + encodeURIComponent(m[4]) + '" target="_blank" rel="noopener noreferrer"><span class="ic">🏫</span><span class="hbcol"><span class="hb1">학교알리미</span><span class="hb2">공시 정보</span></span></a>';
   h += navPairHtml(s.i);
   if(m[6]) h += '<button type="button" class="hbtn" data-meal="1"><span class="ic">🍽️</span><span class="hbcol"><span class="hb1">급식·학사일정</span><span class="hb2">오늘·이번 주</span></span></button>';
   h += visitBoxHtml(s);
