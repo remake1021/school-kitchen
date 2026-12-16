@@ -49,7 +49,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.pbkdf2 import PBKDF2HMAC
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from schoolname import school_name, split_name, is_fake_school  # noqa: E402
+from schoolname import school_name, split_name, is_fake_school, OFFICE as OFFICE_RE  # noqa: E402
 
 BASE = 'https://apis.data.go.kr/1230000/at/ShoppingMallPrdctInfoService/getSpcifyPrdlstPrcureInfoList'
 REGIONS = ['서울특별시', '경기도', '부산광역시']
@@ -377,8 +377,48 @@ def rows_from_items(items):
             'uprc': to_int(it.get('prdctUprc')),
             'amt': to_int(it.get('prdctAmt')),
             'm': str(it.get('dminsttRgnNm') or '').strip(),
+            # 수요기관코드(dminsttCd) — 학교가 바뀌어도 같은 기관인지 잇는 데만 쓴다(아래 own_dcode 참고)
+            'dcode': str(it.get('dminsttCd') or '').strip(),
         })
     return rows, dropped
+
+
+def own_dcode(k, contract, dcode):
+    """수요기관코드를 '이 학교가 직접 발주한 계약'일 때만 돌려준다.
+
+    - 수요기관명이 교육청·교육지원청 같은 발주 대행기관이면 쓰지 않는다.
+    - 계약명에서 뽑은 학교(school_name, schoolname.py 기존 규칙 그대로)가 수요기관명과
+      같은 이름일 때만 인정한다. 계약명에 다른 학교 이름이 있으면 school_name 이 그 학교를
+      돌려주므로 여기서 버려진다(다른 학교 계약에 이 코드가 옮겨 붙는 사고 방지).
+    """
+    dc = str(dcode or '').strip()
+    if not dc:
+        return ''
+    k = str(k or '').strip()
+    if not k or OFFICE_RE.search(k):
+        return ''
+    sn = school_name(k, contract)
+    if not sn or _nz(sn) != _nz(k):
+        return ''
+    return dc
+
+
+def link_renamed(data, old, new):
+    """같은 수요기관코드의 학교 이름이 바뀌었을 때 옛 항목(old)을 새 항목(new)에 잇는다."""
+    if old == new:
+        return False
+    rename = data.setdefault('rename', {})
+    for k, v in list(rename.items()):
+        try:
+            if int(v) == old:
+                rename[k] = new
+        except (TypeError, ValueError):
+            pass
+    rename[str(old)] = new
+    coord = data.get('coord') or []
+    if old < len(coord) and new < len(coord):
+        coord[old] = list(coord[new]) if coord[new] else None
+    return True
 
 
 # ---------------------------------------------------------------- 병합
@@ -519,6 +559,9 @@ def merge(data, rows, verbose=True):
             print('  + 새 학교:', nm, '/', city or m, flush=True)
         return j
 
+    codes = data.get('codes')
+    if not isinstance(codes, dict):
+        codes = None                          # 기존 데이터(하위 호환) — 코드 없는 자료에는 생기지 않는다
     rows_added = lines_added = groups_added = 0
     for r in rows:
         nm = school_name(r['k'], r['contract'])
@@ -526,7 +569,27 @@ def merge(data, rows, verbose=True):
             nm = r['k'] or '이름없음'
         city0 = city_of(r['m'])
         nm = canonical_name(nm, city0, data['cities'])
-        i = find_school(nm, r['m'], r['date'])
+        own = own_dcode(r.get('k'), r.get('contract'), r.get('dcode'))
+        i = None
+        if own and codes is not None:
+            ci = codes.get(own)
+            if isinstance(ci, int) and 0 <= ci < len(schools):
+                if _nz(schools[ci][0]) == _nz(nm):
+                    i = ci                 # 같은 코드·같은 이름 → 바로 그 학교
+                else:
+                    # 같은 수요기관코드인데 이름이 달라졌다 → 교명 변경으로 자동 연결
+                    i = find_school(nm, r['m'], r['date'])
+                    if i != ci and link_renamed(data, ci, i):
+                        if verbose:
+                            print('  ↻ 수요기관코드 %s 교명 변경 자동 연결: %s → %s'
+                                  % (own, schools[ci][0], schools[i][0]), flush=True)
+        if i is None:
+            i = find_school(nm, r['m'], r['date'])
+        if own:
+            if codes is None:
+                codes = data.setdefault('codes', {})
+            if codes.get(own) != i:
+                codes[own] = i
         s = schools[i]
         c = CIDX[r['cat']]
         glist = s[5][c]
@@ -727,6 +790,11 @@ def audit_data(data, notes=None):
             continue
         if not (0 <= a < len(schools) and 0 <= b < len(schools)) or a == b:
             problems.append('교명 변경 연결 대상 이상 %d → %d' % (a, b))
+    codes = data.get('codes')
+    if isinstance(codes, dict):
+        for ck, ci in codes.items():
+            if not isinstance(ci, int) or not (0 <= ci < len(schools)):
+                problems.append('수요기관코드 연결 대상 이상 %r → %r' % (ck, ci))
 
     by_alimi, by_neis = {}, {}
     for i, s in enumerate(schools):
