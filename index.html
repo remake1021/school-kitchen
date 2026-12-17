@@ -3227,12 +3227,23 @@ document.addEventListener('keydown', function(e){
 });
 
 /* ---------- devices ---------- */
-const MINE_K = 'sk_mine_v1', MINE_N = 'sk_mine_name_v1', DEV_K = 'sk_dev_v1';
+const MINE_K = 'sk_mine_v1', MINE_N = 'sk_mine_name_v1', DEV_K = 'sk_dev_v1', EGG_K = 'sk_egg_v1';
 const API_U = 'https://script.google.com/macros/s/AKfycbxAU6-Q-dlvb32I-2uYw9m8qb-3GCP-DIrNcQZ-IpB09oA0H5-7KoDBfRvRG6hMRQ/exec';
-let eggAt = 0, mineTimer = null;
+const EGG_URL = 'https://remake1021.github.io/school-kitchen/egg.json';
+let eggAt = 0, mineTimer = null, EGG_CODE = '0950';
 
 function skGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
 function skPut(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function eggCode(v){ v = String(v == null ? '' : v).trim(); return /^[0-9A-Za-z]{2,12}$/.test(v) ? v : ''; }
+/* 기기 등록 번호는 egg.json에서 받아 두고, 못 받으면 이 기기에 저장해 둔 값 → 기본값 순서로 쓴다. */
+EGG_CODE = eggCode(skGet(EGG_K)) || EGG_CODE;
+fetch(EGG_URL + '?t=' + Date.now(), {cache:'no-store'}).then(function(r){
+  if(!r.ok) throw new Error('http');
+  return r.json();
+}).then(function(j){
+  const c = eggCode(j && j.code);
+  if(c){ EGG_CODE = c; skPut(EGG_K, c); }
+}).catch(function(){});
 function mineOn(){
   const mv = skGet(MINE_K);
   return mv === '1' || (mv !== '0' && (ADMIN || !!skGet(DEV_K)));
@@ -3362,7 +3373,7 @@ document.addEventListener('keydown', function(e){
 });
 document.addEventListener('input', function(e){
   const el = e.target;
-  if(!el || !el.classList || !el.classList.contains('vmon') || el.value !== '0950') return;
+  if(!el || !el.classList || !el.classList.contains('vmon') || el.value !== EGG_CODE) return;
   const i = +el.getAttribute('data-i');
   const s = isFinite(i) ? SCHOOLS[i] : null;
   const rec = s ? visitOf(s) : null;
