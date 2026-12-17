@@ -1,0 +1,174 @@
+name: 기기코드 변경
+
+# 직원용 학교검색기에서 '방문 개월 수' 칸에 넣는 기기 등록 번호를 GitHub 화면에서 한 번에 바꾼다.
+#   GitHub → Actions → 왼쪽 목록에서 '기기코드 변경' → Run workflow → 칸 3개 입력 → Run workflow
+#   ① 지금 코드 ② 새 코드 ③ 새 코드 확인(같은 값 한 번 더)
+#
+# 하는 일
+#   1. 새 코드 두 칸이 다르거나 숫자 2~12자리가 아니면 여기서 바로 실패한다(아무것도 바꾸지 않음).
+#   2. 지금 코드가 egg.json 과 다르면 바로 실패한다(아무것도 바꾸지 않음).
+#   3. egg.json 과 index.html 의 기본 코드를 새 코드로 바꿔 커밋·푸시한다.
+#   4. GitHub Pages 재배포 뒤 egg.json 이 새 코드로 내려오는지 확인한다.
+#
+# 웹·앱은 열릴 때 egg.json 을 읽어 그 값을 쓰므로, 이미 깔린 앱도 온라인이면 새로고침만으로 바뀐 번호가 된다.
+# (index.html 의 기본값은 egg.json 을 못 받는 오프라인일 때 쓰는 값이다.)
+#
+# ⚠ 이 저장소는 public 이라 Actions 실행 기록도 공개된다. 입력값은 마스킹하고 값 자체는 출력하지 않는다.
+
+on:
+  workflow_dispatch:
+    inputs:
+      current_code:
+        description: '지금 코드 (틀리면 아무것도 바꾸지 않습니다)'
+        required: true
+        type: string
+      new_code:
+        description: '새 코드 (숫자 2~12자리)'
+        required: true
+        type: string
+      confirm_code:
+        description: '새 코드 확인 (위와 같은 값 한 번 더)'
+        required: true
+        type: string
+
+permissions:
+  contents: write      # egg.json·index.html 커밋·푸시
+  pages: write         # (선택) Pages 재빌드 요청
+
+# update-data.yml 과 같은 그룹 → 2주 자동 최신화와 동시에 index.html 을 건드리지 않는다.
+concurrency:
+  group: update-kitchen-data
+  cancel-in-progress: false
+
+jobs:
+  change:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: 저장소 받기
+        uses: actions/checkout@v4
+
+      - name: 파이썬 준비
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: 입력 확인 · 코드 교체 (커밋은 아직)
+        id: swap
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, re, sys
+
+          def die(msg):
+              print('::error::' + msg)
+              sys.exit(1)
+
+          def out(pairs):
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as f:
+                  for k, v in pairs:
+                      f.write('%s=%s\n' % (k, v))
+
+          ev = json.load(open(os.environ['GITHUB_EVENT_PATH'], encoding='utf-8'))
+          inp = ev.get('inputs') or {}
+          cur = (inp.get('current_code') or '').strip()
+          new = (inp.get('new_code') or '').strip()
+          cfm = (inp.get('confirm_code') or '').strip()
+          for v in (cur, new, cfm):
+              if v:
+                  print('::add-mask::' + v)
+
+          if not re.fullmatch(r'[0-9]{2,12}', new):
+              die('새 코드는 숫자 2~12자리로 넣어 주세요. 아무것도 바꾸지 않았습니다.')
+          if new != cfm:
+              die('새 코드와 확인 칸이 다릅니다. 아무것도 바꾸지 않았습니다.')
+
+          egg = json.load(open('egg.json', encoding='utf-8'))
+          have = str(egg.get('code') or '').strip()
+          if cur != have:
+              die('지금 코드가 맞지 않습니다. 아무것도 바꾸지 않았습니다.')
+
+          if new == have:
+              print('이미 그 코드입니다. 바꿀 것이 없습니다.')
+              out([('changed', 'false'), ('code', new)])
+              sys.exit(0)
+
+          html = open('index.html', encoding='utf-8').read()
+          pat = re.compile(r"(EGG_CODE\s*=\s*')" + re.escape(have) + r"(')")
+          html2, n = pat.subn(lambda m: m.group(1) + new + m.group(2), html)
+          if n != 1:
+              die('index.html 에서 기본 코드 자리를 찾지 못했습니다(%d곳). 아무것도 바꾸지 않았습니다.' % n)
+
+          with open('egg.json', 'w', encoding='utf-8') as f:
+              f.write('{"code":"' + new + '"}\n')
+          with open('index.html', 'w', encoding='utf-8') as f:
+              f.write(html2)
+          print('기기 등록 번호를 바꿨습니다.')
+          out([('changed', 'true'), ('code', new)])
+          PY
+
+      - name: 커밋 · 푸시
+        id: commit
+        if: steps.swap.outputs.changed == 'true'
+        run: |
+          set -e
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add egg.json index.html
+          git commit -m "chore: 기기 등록 번호 변경 ($(TZ=Asia/Seoul date '+%Y-%m-%d %H:%M'))"
+          for i in 1 2 3; do
+            if git pull --rebase --autostash --quiet origin main && git push origin HEAD:main; then
+              echo "sha=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "✗ 푸시에 실패했습니다. 다시 실행하면 이어서 처리합니다." >&2
+          exit 1
+
+      - name: Pages 재빌드 요청 (선택)
+        if: steps.commit.outputs.sha != ''
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh api --method POST "repos/${{ github.repository }}/pages/builds" --silent || true
+
+      - name: 배포 반영 확인
+        id: live
+        if: steps.commit.outputs.sha != ''
+        continue-on-error: true
+        run: |
+          want="${{ steps.swap.outputs.code }}"
+          for i in $(seq 1 40); do
+            got=$(curl -fsSL "https://remake1021.github.io/school-kitchen/egg.json?t=$(date +%s%N)" \
+                  | python3 -c 'import sys,json;print(json.load(sys.stdin).get("code",""))' 2>/dev/null || true)
+            if [ "$got" = "$want" ]; then echo "✓ 새 번호가 웹에 반영됐습니다."; echo "ok=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+            sleep 10
+          done
+          echo "::warning::아직 반영 전입니다. 1~2분 뒤 직원 화면에서 다시 확인하세요."
+          echo "ok=0" >> "$GITHUB_OUTPUT"
+
+      - name: 결과 요약
+        if: always()
+        run: |
+          {
+            echo "## 기기코드 변경"
+            echo ""
+            if [ "${{ steps.swap.outputs.changed }}" = "true" ]; then
+              echo "- egg.json · index.html 교체: 완료"
+              if [ "${{ steps.commit.outputs.sha }}" != "" ]; then
+                echo "- 커밋 · 푸시: 완료 (${{ steps.commit.outputs.sha }})"
+              else
+                echo "- 커밋 · 푸시: 커밋 단계에서 멈춤 (다시 실행하면 이어서 처리합니다)"
+              fi
+              if [ "${{ steps.live.outputs.ok }}" = "1" ]; then
+                echo "- 웹 반영: 확인됨"
+              else
+                echo "- 웹 반영: 확인 전 (1~2분 뒤 새로고침)"
+              fi
+              echo ""
+              echo "직원용 화면은 다음에 열 때 새 번호로 바뀝니다. 이미 열어 둔 앱은 새로고침하면 됩니다."
+            else
+              echo "- 바뀐 내용 없음 (같은 코드이거나 확인 단계에서 멈춤)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
