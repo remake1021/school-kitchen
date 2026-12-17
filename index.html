@@ -418,6 +418,45 @@ button.item.on{border-left-color:var(--navy); background:#f2f7fd; border-color:#
 /* ---------- 급식·학사일정 팝업 ---------- */
 .mealmodal{position:fixed; inset:0; z-index:95; background:rgba(12,24,40,.5); display:flex; align-items:center; justify-content:center; padding:14px}
 .mealmodal[hidden]{display:none}
+/* ---------- devices ---------- */
+.mmodal{position:fixed; inset:0; z-index:97; background:rgba(12,24,40,.5); display:flex; align-items:center; justify-content:center; padding:16px}
+.mmodal[hidden]{display:none}
+.msheet{width:100%; max-width:360px; max-height:82vh; background:#fff; border-radius:16px; display:flex; flex-direction:column;
+  overflow:hidden; box-shadow:0 16px 40px rgba(8,20,38,.38)}
+.mhead{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:13px 14px 11px;
+  background:linear-gradient(135deg,var(--navy) 0%,var(--navy2) 100%); color:#fff}
+.mtitle{font-size:15.5px; font-weight:800; letter-spacing:-.4px}
+.msub2{font-size:11px; color:#d3e3f7; margin-top:3px; letter-spacing:-.2px}
+.mx{border:0; background:rgba(255,255,255,.18); color:#fff; width:32px; height:32px; border-radius:9px; font-size:14px; cursor:pointer; flex:0 0 auto}
+.mbody{padding:12px 14px 14px; overflow-y:auto; -webkit-overflow-scrolling:touch}
+.mlab{display:block; font-size:11px; font-weight:800; color:#5a7089; margin-bottom:5px; letter-spacing:-.2px}
+#mineName{width:100%; box-sizing:border-box; border:1px solid #ccd7e5; border-radius:9px; padding:9px 10px;
+  font-size:13px; font-weight:700; color:#17324f; background:#fff; font-family:inherit}
+#mineName:focus{outline:none; border-color:#8fb9ef; box-shadow:0 0 0 2px rgba(11,99,206,.16)}
+.mbtns{display:grid; grid-template-columns:1fr 1fr 1fr; gap:6px; margin-top:10px}
+.mbtns button{border:1px solid #c3d4e6; background:#f4f8fd; color:#12406f; border-radius:9px; padding:9px 0;
+  font-size:12px; font-weight:800; letter-spacing:-.3px; cursor:pointer; font-family:inherit}
+.mbtns button:active{background:#e6eef8}
+.mbtns button:disabled{opacity:.45}
+.mdevs{margin-top:10px}
+.mdevs[hidden]{display:none}
+.mdev{display:flex; align-items:center; gap:8px; padding:8px 2px; border-top:1px solid #eef2f7}
+.mdev:first-child{border-top:0}
+.mdev .cin{flex:1 1 auto; min-width:0}
+.mdev .cnm{font-size:12.5px; font-weight:800; color:#17324f; letter-spacing:-.2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.mdev .cnm u{text-decoration:none; font-size:9.5px; font-weight:800; color:#0b63ce; background:#e6f0fc; border-radius:5px; padding:1px 4px; margin-left:4px}
+.mdev .cdt{font-size:10.5px; color:#87949f; margin-top:2px}
+.mdev .cst{flex:0 0 auto; font-size:10px; font-weight:800; color:#9a6a12; background:#fdf4e3; border-radius:5px; padding:1px 5px}
+.mdev .cst.on{color:#2b6a3d; background:#e9f6ed}
+.mdev button{flex:0 0 auto; border:1px solid #e2b9b7; background:#fdf2f2; color:#a2413f; border-radius:8px;
+  padding:6px 8px; font-size:11px; font-weight:800; cursor:pointer; font-family:inherit}
+.mdev button.ok{border-color:#b9d8c3; background:#eef8f1; color:#2b6a3d}
+.mdev button:disabled{opacity:.45}
+.mmsg{margin-top:9px; min-height:14px; font-size:11px; color:#5a7089; line-height:1.45; letter-spacing:-.2px; word-break:keep-all}
+.sktoast{position:fixed; left:50%; bottom:26px; transform:translateX(-50%); z-index:120; background:rgba(18,38,60,.94);
+  color:#fff; font-size:12.5px; font-weight:700; padding:9px 15px; border-radius:20px; letter-spacing:-.2px;
+  box-shadow:0 6px 18px rgba(8,20,38,.3); opacity:0; transition:opacity .18s ease; pointer-events:none}
+.sktoast.on{opacity:1}
 .mealsheet{width:100%; max-width:430px; max-height:84vh; background:#fff; border-radius:16px; display:flex; flex-direction:column;
   overflow:hidden; box-shadow:0 16px 40px rgba(8,20,38,.38)}
 .mealhead{display:flex; justify-content:space-between; align-items:flex-start; gap:10px; padding:13px 14px 11px;
@@ -900,6 +939,31 @@ body.locked{overflow:hidden}
   </div>
 </div>
 
+<!-- 기기 등록·해제·목록 -->
+<div class="mmodal" id="mineModal" hidden>
+  <div class="msheet" role="dialog" aria-modal="true" aria-label="기기">
+    <div class="mhead">
+      <div>
+        <div class="mtitle">기기</div>
+        <div class="msub2" id="mineSub"></div>
+      </div>
+      <button type="button" class="mx" id="mineClose" aria-label="닫기">✕</button>
+    </div>
+    <div class="mbody">
+      <label class="mlab" for="mineName">기기 이름</label>
+      <input type="text" id="mineName" maxlength="20" autocomplete="off" spellcheck="false" placeholder="예: 안드로이드 크롬">
+      <div class="mbtns">
+        <button type="button" id="mineReg">기기등록</button>
+        <button type="button" id="mineOff">기기해제</button>
+        <button type="button" id="mineListBtn">기기목록</button>
+      </div>
+      <div class="mdevs" id="mineDevs" hidden></div>
+      <div class="mmsg" id="mineMsg"></div>
+    </div>
+  </div>
+</div>
+<div class="sktoast" id="mineToast" aria-live="polite"></div>
+
 <footer class="copyfoot">
   <!-- © 2026 김진우 (Jinwoo Kim, starztp1@naver.com). All rights reserved. -->
   <div><b>© 2026 김진우 (Jinwoo Kim, starztp1@naver.com). All rights reserved.</b></div>
@@ -986,8 +1050,14 @@ var CNT = (function(){
   function send(m, nm){
     if(!U) return;
     try{
+      var mv = null, tk = T;
+      try{ mv = localStorage.getItem('sk_mine_v1'); }catch(e){}
+      try{ tk = localStorage.getItem('sk_dev_v1') || T; }catch(e){}
+      var p = '?op=hit&m=' + m + (nm ? '&s=' + encodeURIComponent(nm) : '');
+      if(mv === '1') p += (tk ? '&t=' + encodeURIComponent(tk) : '') + '&a=1';
+      else if(mv !== '0') p += (tk ? '&t=' + encodeURIComponent(tk) : '') + (A ? '&a=1' : '');
       var img = new Image();
-      img.src = U + '?op=hit&m=' + m + (nm ? '&s=' + encodeURIComponent(nm) : '') + (T ? '&t=' + encodeURIComponent(T) : '') + (A ? '&a=1' : '') + '&z=' + Date.now();
+      img.src = U + p + '&z=' + Date.now();
     }catch(e){}
   }
   return { send: send };
@@ -1437,6 +1507,7 @@ function visitSetFor(i, months){
 /* 숫자칸에서 나갈 때(다른 곳 터치·키보드 닫기·뒤로가기) 바로 저장 — 목록·상세 어느 칸이든 같은 기록 */
 function visitFromInput(el){
   if(!el || !el.classList || !el.classList.contains('vmon')) return;
+  if(Date.now() - eggAt < 800) return;
   const i = +el.getAttribute('data-i');
   if(isFinite(i)) visitSetFor(i, el.value);
 }
@@ -3154,6 +3225,153 @@ document.addEventListener('keydown', function(e){
   if(!el || !el.classList || !el.classList.contains('vmon')) return;
   if(e.key === 'Enter' || e.keyCode === 13){ e.preventDefault(); visitFromInput(el); el.blur(); }
 });
+
+/* ---------- devices ---------- */
+const MINE_K = 'sk_mine_v1', MINE_N = 'sk_mine_name_v1', DEV_K = 'sk_dev_v1';
+const API_U = 'https://script.google.com/macros/s/AKfycbxAU6-Q-dlvb32I-2uYw9m8qb-3GCP-DIrNcQZ-IpB09oA0H5-7KoDBfRvRG6hMRQ/exec';
+let eggAt = 0, mineTimer = null;
+
+function skGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function skPut(k, v){ try{ localStorage.setItem(k, v); }catch(e){} }
+function mineOn(){
+  const mv = skGet(MINE_K);
+  return mv === '1' || (mv !== '0' && (ADMIN || !!skGet(DEV_K)));
+}
+function devGuess(){
+  const ua = navigator.userAgent || '';
+  let os = '기기', br = '';
+  if(/iPhone/.test(ua)) os = '아이폰'; else if(/iPad/.test(ua)) os = '아이패드';
+  else if(/Android|Linux/.test(ua)) os = '안드로이드'; else if(/Windows/.test(ua)) os = '윈도우';
+  else if(/Macintosh|Mac OS X/.test(ua)) os = '맥';
+  if(/SamsungBrowser/.test(ua)) br = ' 삼성'; else if(/Whale/.test(ua)) br = ' 웨일';
+  else if(/Edg/.test(ua)) br = ' 엣지'; else if(/Chrome/.test(ua)) br = ' 크롬';
+  else if(/Safari/.test(ua)) br = ' 사파리';
+  return os + br;
+}
+function apiCall(op, ps){
+  let q = 'op=' + encodeURIComponent(op);
+  for(const k in (ps || {})) if(ps[k] !== '' && ps[k] != null) q += '&' + k + '=' + encodeURIComponent(ps[k]);
+  return fetch(API_U + '?' + q, {cache:'no-store'}).then(function(r){
+    if(!r.ok) throw new Error('http');
+    return r.json();
+  });
+}
+function mineToast(txt){
+  const el = $('mineToast');
+  if(!el) return;
+  el.textContent = txt;
+  el.classList.add('on');
+  clearTimeout(mineTimer);
+  mineTimer = setTimeout(function(){ el.classList.remove('on'); }, 1500);
+}
+function minePaint(){ $('mineSub').textContent = '이 기기 · ' + (mineOn() ? '내 기기' : '다른 기기'); }
+function mineBusy(on){
+  ['mineReg', 'mineOff', 'mineListBtn'].forEach(function(id){ const b = $(id); if(b) b.disabled = !!on; });
+}
+function mineSay(on, msg, toast){
+  skPut(MINE_K, on ? '1' : '0');
+  minePaint();
+  mineToast(toast || (on ? '내 기기로 등록됨' : '내 기기에서 삭제됨'));
+  $('mineMsg').textContent = msg || '';
+}
+function mineOpen(){
+  const nm = $('mineName');
+  if(nm && !nm.value) nm.value = skGet(MINE_N) || devGuess();
+  $('mineDevs').hidden = true;
+  $('mineDevs').innerHTML = '';
+  $('mineMsg').textContent = '';
+  minePaint();
+  $('mineModal').hidden = false;
+  document.body.style.overflow = 'hidden';
+}
+function mineClose(){
+  $('mineModal').hidden = true;
+  document.body.style.overflow = '';
+}
+function mineReg(){
+  const nm = ($('mineName').value || '').trim().slice(0, 20) || devGuess();
+  $('mineName').value = nm;
+  skPut(MINE_N, nm);
+  mineBusy(true);
+  $('mineMsg').textContent = '확인 중';
+  const tk = skGet(DEV_K) || '';
+  apiCall('dev', {t:tk}).then(function(r){
+    if(r && r.ok && r.st === '사용'){ mineSay(true, nm + ' · 이미 등록된 기기입니다'); return; }
+    if(r && r.ok && r.st === '대기'){ mineSay(true, nm + ' · 다른 기기에서 승인하면 목록에 나타납니다', '승인 대기'); return; }
+    return apiCall('reg', {t:tk, n:nm}).then(function(r2){
+      if(r2 && r2.ok && r2.t){ skPut(DEV_K, r2.t); mineSay(true, nm + ' · 이 기기를 등록했습니다'); return; }
+      if(r2 && r2.err === 'exists'){
+        return apiCall('req', {t:tk, n:nm}).then(function(r3){
+          if(r3 && r3.ok && r3.t){ skPut(DEV_K, r3.t); mineSay(true, nm + ' · 다른 기기에서 승인하면 목록에 나타납니다', '승인 대기'); }
+          else mineSay(true, nm + ' · 이 기기에서만 적용했습니다');
+        });
+      }
+      mineSay(true, nm + ' · 이 기기에서만 적용했습니다');
+    });
+  }).catch(function(){
+    mineSay(true, nm + ' · 연결하지 못해 이 기기에서만 적용했습니다');
+  }).then(function(){ mineBusy(false); });
+}
+function mineOff(){
+  mineSay(false, '이 기기를 내 기기에서 해제했습니다');
+  $('mineDevs').hidden = true;
+}
+function mineList(){
+  const box = $('mineDevs'), tk = skGet(DEV_K) || '';
+  box.hidden = false;
+  if(!tk){ box.innerHTML = '<div class="mmsg">이 기기에서는 목록을 볼 수 없습니다.</div>'; return; }
+  box.innerHTML = '<div class="mmsg">불러오는 중</div>';
+  apiCall('list', {t:tk}).then(function(r){
+    if(!r || !r.ok || !r.devs){ box.innerHTML = '<div class="mmsg">목록을 불러오지 못했습니다.</div>'; return; }
+    if(!r.devs.length){ box.innerHTML = '<div class="mmsg">등록된 기기가 없습니다.</div>'; return; }
+    box.innerHTML = r.devs.map(function(d){
+      const wait = d.st === '대기';
+      const btn = wait ? '<button class="ok" data-a="approve" data-id="' + esc(d.id) + '">승인</button>'
+                       : '<button data-a="revoke" data-id="' + esc(d.id) + '">삭제</button>';
+      const mine = d.me ? '<u>이 기기' + (mineOn() ? '' : ' · 해제됨') + '</u>' : '';
+      return '<div class="mdev"><div class="cin"><div class="cnm">' + esc(d.name) + mine + '</div>' +
+        '<div class="cdt">' + (String(d.created || '').replace(/-/g, '.') || (wait ? '승인 대기' : '-')) + '</div></div>' +
+        '<span class="cst' + (wait ? '' : ' on') + '">' + esc(d.st) + '</span>' + btn + '</div>';
+    }).join('');
+  }).catch(function(){ box.innerHTML = '<div class="mmsg">목록을 불러오지 못했습니다.</div>'; });
+}
+$('mineDevs').addEventListener('click', function(e){
+  const b = e.target.closest('button[data-a]');
+  if(!b || b.disabled) return;
+  const a = b.getAttribute('data-a'), id = b.getAttribute('data-id');
+  if(a === 'revoke' && b.getAttribute('data-ok') !== '1'){
+    b.setAttribute('data-ok', '1');
+    b.textContent = '정말 삭제';
+    clearTimeout(b.askTm);
+    b.askTm = setTimeout(function(){ b.removeAttribute('data-ok'); b.textContent = '삭제'; }, 2500);
+    return;
+  }
+  b.disabled = true;
+  apiCall('act', {t:skGet(DEV_K) || '', a:a, id:id}).then(function(r){
+    if(r && r.ok){ $('mineMsg').textContent = a === 'approve' ? '승인했습니다' : '삭제했습니다'; mineList(); }
+    else { b.disabled = false; $('mineMsg').textContent = '처리하지 못했습니다'; }
+  }).catch(function(){ b.disabled = false; $('mineMsg').textContent = '연결하지 못했습니다'; });
+});
+$('mineReg').addEventListener('click', mineReg);
+$('mineOff').addEventListener('click', mineOff);
+$('mineListBtn').addEventListener('click', mineList);
+$('mineClose').addEventListener('click', mineClose);
+$('mineModal').addEventListener('click', function(e){ if(e.target.id === 'mineModal') mineClose(); });
+document.addEventListener('keydown', function(e){
+  if(e.key === 'Escape' && $('mineModal') && !$('mineModal').hidden) mineClose();
+});
+document.addEventListener('input', function(e){
+  const el = e.target;
+  if(!el || !el.classList || !el.classList.contains('vmon') || el.value !== '0950') return;
+  const i = +el.getAttribute('data-i');
+  const s = isFinite(i) ? SCHOOLS[i] : null;
+  const rec = s ? visitOf(s) : null;
+  eggAt = Date.now();
+  el.value = rec ? String(visitLeft(rec)) : '';
+  try{ el.blur(); }catch(_e){}
+  if(s) visitPaintSchool(i, true);
+  mineOpen();
+});
 function scrollToDetail(){
   const el = $('detailA');
   if(!el || el.hidden) return;
@@ -3241,6 +3459,7 @@ function onPop(e){
   }
   const act = document.activeElement;   /* 뒤로가기 직전에 입력 중이던 개월 수는 먼저 저장한다 */
   if(act && act.classList && act.classList.contains('vmon')) visitFromInput(act);
+  if($('mineModal') && !$('mineModal').hidden) mineClose();
   if($('mealModal') && !$('mealModal').hidden){ mealToken++; $('mealModal').hidden = true; document.body.style.overflow = ''; }
   if($('damangModal') && !$('damangModal').hidden){ $('damangModal').hidden = true; document.body.style.overflow = ''; }
   applyState(e.state, keepQ);
@@ -3465,6 +3684,7 @@ window.addEventListener('popstate', onPop);
 window.__pkBack = function(){
   try{
     if($('admModal') && !$('admModal').hidden){ admClose(); return '1'; }
+    if($('mineModal') && !$('mineModal').hidden){ mineClose(); return '1'; }
     if($('mealModal') && !$('mealModal').hidden){ closeMeal(); return '1'; }
     if($('damangModal') && !$('damangModal').hidden){ closeDamang(); return '1'; }
     if(history.state && history.state.v && history.state.v !== 'list'){ history.back(); return '1'; }
